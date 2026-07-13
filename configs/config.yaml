@@ -1,0 +1,9 @@
+unity:
+  shared_folder: "C:/Users/caiov/Linha_de_Produção/SharedFrames"
+  udp_ip: "127.0.0.1"
+  udp_port: 6000
+
+yolo:
+  model_path: "models/best.pt"
+  imgsz: 640
+  conf_threshold: 0.25
