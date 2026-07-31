@@ -36,8 +36,8 @@ outputs/
 .idea/
 *.swp
 *.swo
+*.code-workspace
 
 # Sistema
 .DS_Store
 Thumbs.db
-.code-workspace
