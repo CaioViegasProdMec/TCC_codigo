@@ -27,6 +27,10 @@ outputs/
 *.png
 *.jpg
 
+
+# videos
+30 FPS/
+
 # IDE
 .vscode/
 .idea/
