@@ -1,0 +1,29 @@
+paths:
+  raw_dir: "C:/Users/caiov/OneDrive/Documentos/TCC_codigo/dataset_sintetico/raw"
+  output_dir: "C:/Users/caiov/OneDrive/Documentos/TCC_codigo/dataset_sintetico/yolo_v001"
+
+classes:
+  0: unidade_fluxo
+
+split:
+  train: 0.80
+  val: 0.10
+  test: 0.10
+  seed: 2609
+  group_size: 10
+
+processing:
+  min_visible_pixels: 20
+  color_tolerance: 24
+  reject_border_objects: false
+  allow_empty_labels: true
+  preview_count: 40
+
+training:
+  model: yolo26n.pt
+  epochs: 100
+  imgsz: 640
+  batch: 16
+  seed: 2609
+  project: outputs/training
+  name: yolo26n_synthetic_v001
