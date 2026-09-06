@@ -9,8 +9,8 @@ UNITY_PORT = 6000
 SOCKET_TIMEOUT_SECONDS = 0.5
 
 # YOLO
-CONF_THRESHOLD = 0.50
-MODEL_PATH = "models/best.pt"
+CONF_THRESHOLD = 0.30
+MODEL_PATH = "outputs/training/yolo26n_synthetic_v001/weights/best.pt"
 IMG_SIZE = 640
 IOU_THRESHOLD = 0.7
 
@@ -23,23 +23,25 @@ SEND_EMPTY_FRAMES = True
 BBOX_POINT_X_RATIO = 0.5
 # BBOX_POINT_Y_RATIO = 1.0
 # BBOX_POINT_Y_RATIO = 0.9
-BBOX_POINT_Y_RATIO = 0.85
+# BBOX_POINT_Y_RATIO = 0.85
+BBOX_POINT_Y_RATIO = 0.5
 
 # Homografia: pares pixel -> mundo Unity no plano do chao.
 # Os pixels devem estar na imagem 640x640 recebida pelo Python, com origem no topo-esquerda.
+
 IMAGE_POINTS = [
-    [438.9, 136],  # P1
-    [27.3, 205.6],   # P2
-    [186.4, 477.7],  # P3
-    [584.1, 221.3],  # P4
+    [487.6, 182.9],  # P1
+    [152.4, 182.9],  # P2
+    [152.4, 472.3],  # P3
+    [487.6, 472.3],  # P4
 ]
 
 # Mundo usa X/Z porque Y e a altura. Todos os pontos abaixo estao no chao.
 WORLD_POINTS_XZ = [
     [-11, -9],  # P1
-    [11, -9 ],   # P2
+    [11, -9 ],  # P2
     [11, 10],   # P3
-    [-8, 4],    # P4
+    [-11, 10],  # P4
 ]
 
 # Debug
