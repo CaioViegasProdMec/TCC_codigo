@@ -42,6 +42,7 @@ class ObjectLabel:
 class FrameRecord:
     frame_id: str
     run_id: str
+    camera_name: str
     frame_index: int
     image_path: Path
     mask_path: Path
@@ -55,6 +56,8 @@ class FrameRecord:
 @dataclass(frozen=True)
 class BuildResult:
     output_dir: Path
+    preview_dir: Path
+    preview_count: int
     total_frames: int
     split_counts: dict[str, int]
     class_counts: dict[int, int]
@@ -101,8 +104,17 @@ def _mask_for_color(mask_rgb: np.ndarray, color: dict[str, Any], tolerance: int)
     expected_rgb = np.array(
         [int(color["r"]), int(color["g"]), int(color["b"])], dtype=np.int16
     )
-    difference = np.abs(mask_rgb.astype(np.int16) - expected_rgb)
-    return np.max(difference, axis=2) <= tolerance
+    normalized = expected_rgb.astype(np.float32) / 255.0
+    linear = np.where(
+        normalized <= 0.04045,
+        normalized / 12.92,
+        ((normalized + 0.055) / 1.055) ** 2.4,
+    )
+    expected_colors = np.stack(
+        (expected_rgb, np.rint(linear * 255.0).astype(np.int16))
+    )
+    difference = np.abs(mask_rgb.astype(np.int16)[:, :, None, :] - expected_colors)
+    return np.min(np.max(difference, axis=3), axis=2) <= tolerance
 
 
 def _extract_label(
@@ -193,6 +205,7 @@ def _process_metadata(metadata_path: Path, config: DatasetConfig) -> FrameRecord
     return FrameRecord(
         frame_id=frame_id,
         run_id=str(metadata.get("run_id", "run_unknown")),
+        camera_name=str(metadata.get("camera", {}).get("name", "camera_unknown")),
         frame_index=int(metadata.get("frame_index", 0)),
         image_path=image_path,
         mask_path=mask_path,
@@ -242,7 +255,56 @@ def _write_preview(record: FrameRecord, destination: Path) -> None:
     image.close()
 
 
-def _write_dataset_files(records: list[FrameRecord], config: DatasetConfig) -> tuple[dict[int, int], int]:
+def _select_preview_records(records: list[FrameRecord], preview_count: int) -> list[FrameRecord]:
+    """Select deterministic, evenly spaced previews with split coverage."""
+    if preview_count <= 0 or not records:
+        return []
+
+    records_by_split = {
+        split_name: [record for record in records if record.split == split_name]
+        for split_name in ("train", "val", "test")
+    }
+    non_empty_splits = [
+        split_name for split_name, split_records in records_by_split.items() if split_records
+    ]
+    target_count = min(preview_count, len(records))
+    selected_counts = {split_name: 0 for split_name in non_empty_splits}
+
+    # Reserve one preview for every populated split whenever possible.
+    for split_name in non_empty_splits[:target_count]:
+        selected_counts[split_name] = 1
+
+    remaining = target_count - sum(selected_counts.values())
+    while remaining:
+        candidates = [
+            split_name
+            for split_name in non_empty_splits
+            if selected_counts[split_name] < len(records_by_split[split_name])
+        ]
+        if not candidates:
+            break
+        split_name = max(
+            candidates,
+            key=lambda name: len(records_by_split[name]) - selected_counts[name],
+        )
+        selected_counts[split_name] += 1
+        remaining -= 1
+
+    selected: list[FrameRecord] = []
+    for split_name in non_empty_splits:
+        split_records = records_by_split[split_name]
+        count = selected_counts[split_name]
+        if count == 1:
+            indexes = [0]
+        else:
+            indexes = np.linspace(0, len(split_records) - 1, count, dtype=int).tolist()
+        selected.extend(split_records[index] for index in indexes)
+    return selected
+
+
+def _write_dataset_files(
+    records: list[FrameRecord], config: DatasetConfig
+) -> tuple[dict[int, int], int, int]:
     output_dir = config.output_dir
     for split_name in ("train", "val", "test"):
         (output_dir / "images" / split_name).mkdir(parents=True, exist_ok=True)
@@ -252,8 +314,9 @@ def _write_dataset_files(records: list[FrameRecord], config: DatasetConfig) -> t
     skipped_frames = 0
     manifest_rows: list[dict[str, Any]] = []
     rejection_rows: list[dict[str, Any]] = []
+    preview_records: list[FrameRecord] = []
 
-    for index, record in enumerate(records):
+    for record in records:
         if not record.labels and not config.processing.allow_empty_labels and not record.negative_frame:
             skipped_frames += 1
             rejection_rows.append({"frame_id": record.frame_id, "reason": "empty_non_negative_frame"})
@@ -278,6 +341,7 @@ def _write_dataset_files(records: list[FrameRecord], config: DatasetConfig) -> t
             {
                 "frame_id": record.frame_id,
                 "run_id": record.run_id,
+                "camera_name": record.camera_name,
                 "frame_index": record.frame_index,
                 "split": record.split,
                 "objects": len(record.labels),
@@ -288,12 +352,20 @@ def _write_dataset_files(records: list[FrameRecord], config: DatasetConfig) -> t
             }
         )
 
-        if index < config.processing.preview_count:
-            _write_preview(record, output_dir / "quality_control" / "previews" / image_name)
+        preview_records.append(record)
+
+    preview_dir = output_dir / "quality_control" / "previews"
+    selected_previews = _select_preview_records(
+        preview_records, config.processing.preview_count
+    )
+    for record in selected_previews:
+        extension = record.image_path.suffix.lower() or ".png"
+        image_name = f"{record.frame_id}{extension}"
+        _write_preview(record, preview_dir / image_name)
 
     _write_csv(output_dir / "manifest.csv", manifest_rows)
     _write_csv(output_dir / "quality_control" / "rejected_objects.csv", rejection_rows)
-    return dict(sorted(class_counts.items())), skipped_frames
+    return dict(sorted(class_counts.items())), skipped_frames, len(selected_previews)
 
 
 def _image_size(image_path: Path) -> tuple[int, int]:
@@ -378,10 +450,12 @@ def build_dataset(config: DatasetConfig, overwrite: bool = False) -> BuildResult
         raise ValueError("Nenhum trio RGB, mascara e metadado valido foi encontrado.")
 
     split_counts = _assign_splits(records, config)
-    class_counts, skipped_frames = _write_dataset_files(records, config)
+    class_counts, skipped_frames, preview_count = _write_dataset_files(records, config)
     _write_yaml_and_report(config, split_counts, class_counts, len(records), skipped_frames)
     return BuildResult(
         output_dir=config.output_dir,
+        preview_dir=config.output_dir / "quality_control" / "previews",
+        preview_count=preview_count,
         total_frames=len(records),
         split_counts=split_counts,
         class_counts=class_counts,

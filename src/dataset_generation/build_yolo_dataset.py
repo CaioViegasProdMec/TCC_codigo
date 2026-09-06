@@ -38,6 +38,7 @@ def main() -> int:
     print(f"Splits: {result.split_counts}")
     print(f"Instancias por classe: {result.class_counts}")
     print(f"Frames ignorados: {result.skipped_frames}")
+    print(f"Previews ({result.preview_count}) salvas em: {result.preview_dir}")
     return 0
 
 

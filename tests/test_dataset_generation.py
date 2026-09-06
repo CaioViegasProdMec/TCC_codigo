@@ -119,6 +119,46 @@ class DatasetBuilderTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             build_dataset(self.config)
 
+    def test_writes_distributed_preview_images(self) -> None:
+        self.config = DatasetConfig(
+            raw_dir=self.config.raw_dir,
+            output_dir=self.config.output_dir,
+            classes=self.config.classes,
+            split=self.config.split,
+            processing=ProcessingConfig(
+                min_visible_pixels=4,
+                color_tolerance=2,
+                reject_border_objects=False,
+                allow_empty_labels=True,
+                preview_count=6,
+            ),
+            training=self.config.training,
+        )
+        for index in range(30):
+            self._create_frame(index)
+
+        result = build_dataset(self.config)
+
+        preview_dir = self.output_dir / "quality_control" / "previews"
+        previews = sorted(preview_dir.glob("*.png"))
+        self.assertEqual(result.preview_count, 6)
+        self.assertEqual(len(previews), 6)
+        self.assertEqual(result.preview_dir, preview_dir)
+        self.assertTrue(all(path.stat().st_size > 0 for path in previews))
+        preview_name = previews[0].name
+        original = np.asarray(Image.open(self.session_dir / "rgb" / preview_name))
+        preview = np.asarray(Image.open(preview_dir / preview_name))
+        self.assertFalse(np.array_equal(original, preview))
+        for split_name, split_count in result.split_counts.items():
+            if split_count:
+                split_frame_ids = {
+                    path.stem for path in (self.output_dir / "images" / split_name).glob("*.png")
+                }
+                self.assertTrue(
+                    any(path.stem in split_frame_ids for path in previews),
+                    msg=f"Nenhuma preview para o split {split_name}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,6 +24,40 @@ C:/Users/caiov/OneDrive/Documentos/TCC_codigo/dataset_sintetico/raw/session_<dat
 
 Cada frame possui o mesmo nome em `rgb`, `masks` e `metadata`.
 
+O capturador tambem salva uma verificacao visual em `debug`:
+
+```text
+session_<data>/debug/frame.png
+```
+
+Essa imagem e uma copia do RGB com um retangulo sobre a regiao encontrada na
+mascara. O metadata do mesmo frame registra `mask_detected` e as coordenadas
+`mask_xmin`, `mask_ymin`, `mask_xmax` e `mask_ymax` de cada instancia.
+
+Para acompanhar a coleta no Console do Unity, habilite `logEachCapture` no
+componente `SyntheticDatasetCapture`. As coordenadas das caixas tambem sao
+impressas no Console quando o debug e gerado.
+
+## Captura com varias cameras
+
+O componente `SyntheticDatasetCapture` usa `targetCamera` como primeira
+camera e permite adicionar outras em `additionalCameras`. Arraste somente as
+cameras desejadas para essa lista no Inspector; cameras auxiliares ou de
+sombra nao devem ser adicionadas.
+
+Para cada estado randomizado, todas as cameras configuradas geram uma imagem,
+mascara, debug e metadata. Os arquivos ficam separados por camera:
+
+```text
+session_<data>/rgb/camera_00_Camera_A/frame.png
+session_<data>/masks/camera_00_Camera_A/frame.png
+session_<data>/debug/camera_00_Camera_A/frame.png
+```
+
+O `frame_index` e o `run_id` sao compartilhados entre as visoes do mesmo
+estado. Assim, o construtor mantem as imagens correspondentes no mesmo split
+de treino, validacao ou teste.
+
 ## 3. Construir o dataset YOLO
 
 Na raiz do projeto `TCC_codigo`:
