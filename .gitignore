@@ -22,6 +22,7 @@ pip-delete-this-directory.txt
 
 # Dados
 dataset/
+dataset_sintetico/
 outputs/
 *.csv
 *.png
@@ -37,6 +38,7 @@ outputs/
 *.swp
 *.swo
 *.code-workspace
+.ultralytics_config/
 
 # Sistema
 .DS_Store
