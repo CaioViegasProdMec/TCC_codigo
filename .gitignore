@@ -24,6 +24,7 @@ pip-delete-this-directory.txt
 dataset/
 dataset_sintetico/
 outputs/
+_step2_extract/
 *.csv
 *.png
 *.jpg
